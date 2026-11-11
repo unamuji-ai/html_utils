@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>恋愛市場スペックスコア</title>
+<style>
+  body { font-family: sans-serif; max-width: 560px; margin: 0 auto; padding: 16px; background: #fff5f8; color: #333; }
+  h1 { font-size: 1.4rem; text-align: center; color: #d6336c; }
+  form, #result { background: #fff; padding: 16px; border-radius: 12px; box-shadow: 0 2px 8px #0001; }
+  label { display: block; margin-top: 12px; font-weight: bold; font-size: .9rem; }
+  select { width: 100%; padding: 8px; margin-top: 4px; font-size: 1rem; }
+  button { width: 100%; margin-top: 20px; padding: 12px; font-size: 1.1rem; background: #d6336c; color: #fff; border: 0; border-radius: 8px; cursor: pointer; }
+  #result { display: none; margin-top: 20px; }
+  #score { font-size: 3.5rem; text-align: center; color: #d6336c; font-weight: bold; }
+  #rank { text-align: center; font-size: 1.2rem; margin-bottom: 8px; }
+  .bar { display: flex; align-items: center; margin: 6px 0; font-size: .85rem; }
+  .bar > span:first-child { width: 7em; }
+  .track { flex: 1; background: #eee; height: 10px; border-radius: 5px; overflow: hidden; margin: 0 8px; }
+  .fill { height: 100%; background: #f783ac; }
+  .note { font-size: .75rem; color: #888; text-align: center; margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>恋愛市場スペックスコア</h1>
+<form id="form"></form>
+<div id="result">
+  <div id="score"></div>
+  <div id="rank"></div>
+  <div id="bars"></div>
+  <p id="comment"></p>
+</div>
+<p class="note">※ 完全に娯楽用です。実際の魅力とは一切関係ありません。</p>
+
+<script>
+// options: [表示ラベル, 点数(または fn に渡す値)]。weight は総合点への重み。weight 0 は採点対象外。
+const clamp = (v, lo = 5, hi = 100) => Math.max(lo, Math.min(hi, v));
+const heightOptions = () => {
+  const a = [["~144cm", 144]];
+  for (let h = 145; h <= 195; h++) a.push([h + "cm", h]);
+  a.push(["196cm~", 196]);
+  return a;
+};
+const ageOptions = () => {
+  const a = [];
+  for (let n = 18; n <= 59; n++) a.push([n + "歳", n]);
+  a.push(["60歳以上", 60]);
+  return a;
+};
+
+const FIELDS = [
+  { id: "gender", label: "性別", weight: 0, options: [["男性", "m"], ["女性", "f"], ["その他・回答しない", "x"]] },
+  { id: "age", label: "年齢", weight: 8, def: "27歳", options: ageOptions(),
+    fn: (a, c) => c.gender === "f"
+  ? (a <= 17 ? 85 : a <= 23 ? 100 : a <= 29 ? 100 - (a - 23) * 5 : a <= 34 ? 80 - (a - 29) * 6 : a <= 44 ? 50 - (a - 34) * 3 : clamp(20 - (a - 44), 5))
+  : (a <= 19 ? 75 : a <= 29 ? 100 : a <= 34 ? 100 - (a - 29) * 4 : a <= 44 ? 80 - (a - 34) * 3 : clamp(50 - (a - 44) * 2, 15))
+	},
+  { id: "height", label: "身長", weight: 12, def: "170cm", options: heightOptions(),
+    fn: (h, c) => {
+      const [lo, hi] = c.gender === "f" ? [156, 166] : c.gender === "m" ? [175, 185] : [165, 175];
+      if (h < lo) return clamp(100 - (lo - h) * 3.5, 10);
+      if (h > hi) return clamp(100 - (h - hi) * (c.gender === "f" ? 3 : 1.2), 10);
+      return 100;
+    } },
+  { id: "weight", label: "体重", weight: 3, def: "標準", options: [
+    ["がりがり", 30], ["かなり痩せ型", 50], ["痩せ型", 70], ["やや痩せ型", 88], ["標準", 100], ["標準(やや多め)", 85],
+    ["やや多め", 65], ["多め", 45], ["かなり多め", 30], ["重め", 20], ["かなり重め", 12], ["測定不能", 5]] },
+  { id: "body", label: "体型", weight: 9, def: "標準", options: [
+    ["骨格が目立つ細身", 45], ["細身", 65], ["華奢", 70], ["やや細身", 80], ["標準", 78], ["引き締まっている", 100],
+    ["スポーツ体型", 95], ["筋肉質", 90], ["ガチムチ", 75], ["がっしり", 70], ["ぽっちゃり", 50], ["むっちり", 55],
+    ["かなり大柄", 35], ["力士体型", 25]] },
+  { id: "edu", label: "学歴", weight: 7, def: "大卒(一般)", options: [
+    ["中卒", 30], ["高校中退", 30], ["高卒", 45], ["専門卒", 55], ["短大卒", 58], ["大卒(Fラン)", 62],
+    ["大卒(一般)", 72], ["大卒(MARCH関関同立、駅弁国公立)", 82], ["大卒(旧帝・早慶)", 92], ["大卒(東大・京大・医学部)", 100],
+    ["院卒(修士)", 90], ["院卒(博士)", 88]] },
+  { id: "income", label: "年収", weight: 16, def: "400~500万円", options: [
+    ["~100万円", 5], ["100~200万円", 12], ["200~300万円", 25], ["300~400万円", 42], ["400~500万円", 58],
+    ["500~600万円", 70], ["600~700万円", 78], ["700~800万円", 84], ["800~1000万円", 92], ["1000~1200万円", 97],
+    ["1200~1500万円", 100], ["1500~2000万円", 100], ["2000~5000万円", 100], ["5000万円~", 100]] },
+  { id: "job", label: "職業", weight: 9, def: "中小企業勤務", options: [
+    ["無職", 10], ["学生", 35], ["フリーター", 25], ["自営(不安定)", 40], ["派遣・契約社員", 42], ["中小企業勤務", 58],
+    ["公務員", 82], ["教師・保育士", 70], ["専門職(エンジニア・デザイナー)", 78], ["大手企業勤務", 88], ["外資・コンサル", 92],
+    ["医師", 100], ["弁護士・会計士", 98], ["パイロット・CA", 95], ["スポーツ選手・芸能人", 95], ["経営者", 90]] },
+  { id: "skill", label: "特技", weight: 4, def: "特になし", options: [
+    ["特になし", 40], ["ゲームが得意", 50], ["ちょっとした趣味", 55], ["語学が得意", 70], ["運転が得意", 60],
+    ["料理が得意", 82], ["楽器が弾ける", 80], ["歌が上手い", 80], ["DIY・手先が器用", 72], ["スポーツ万能", 86],
+    ["人を笑わせる", 92], ["聞き上手", 90]] },
+  { id: "visual", label: "ビジュアル", weight: 18, def: "普通", options: [
+    ["自信がない", 20], ["やや不安", 35], ["並", 48], ["普通", 58], ["普通+", 66], ["清潔感がある", 75],
+    ["雰囲気イケメン(美人)", 82], ["イケてる(美人)", 90], ["かなりイケてる", 95], ["芸能人級", 100], ["国宝級", 100],
+    ["化粧・加工で化ける", 70]] },
+  { id: "home", label: "住居", weight: 5, def: "ワンルーム", options: [
+    ["住所不定", 5], ["シェアハウス", 40], ["実家暮らし", 48], ["寮・社宅", 52], ["ワンルーム", 55], ["1K~1DK", 62],
+    ["1LDK", 72], ["2LDK", 80], ["賃貸(高級)", 88], ["分譲マンション", 92], ["戸建て", 95], ["タワマン・豪邸", 100]] },
+  { id: "family", label: "実家の太さ", weight: 6, def: "普通", options: [
+    ["かなり細い", 15], ["細い", 30], ["やや細い", 42], ["普通", 55], ["普通+", 62], ["やや太い", 72], ["太い", 85],
+    ["かなり太い", 92], ["地元の名士", 96], ["超太い", 100], ["資産家", 100], ["財閥クラス", 100]] },
+  { id: "sibling", label: "家族構成の位置", weight: 3, def: "ひとりっ子", options: [
+    ["ひとりっ子(男)", 66], ["ひとりっ子(女)", 70], ["長男", 62], ["次男", 74], ["三男以降", 70], ["末っ子(男)", 80],
+    ["長女", 66], ["次女", 76], ["三女以降", 72], ["末っ子(女)", 82], ["真ん中", 68], ["双子", 78]] },
+];
+
+// 女性選択時の重み(未記載の項目は FIELDS の weight を使う)
+const FEMALE_WEIGHTS = { age: 22, visual: 28, height: 4, weight: 8, body: 10, edu: 4, income: 6, job: 5, skill: 5, home: 3, family: 5, sibling: 3 };
+const weightOf = (f, g) => g === "f" ? (FEMALE_WEIGHTS[f.id] ?? f.weight) : f.weight;
+
+
+
+
+const form = document.getElementById("form");
+form.innerHTML = FIELDS.map(f =>
+  `<label for="${f.id}">${f.label}</label><select id="${f.id}">` +
+  f.options.map((o, i) => `<option value="${i}"${o[0] === f.def ? " selected" : ""}>${o[0]}</option>`).join("") + `</select>`
+).join("") + `<button type="submit">スコアを算出</button>`;
+
+// 同じ入力なら同じ値になる擬似乱数(ゆらぎ用)
+function seeded(str) {
+  let h = 2166136261;
+  for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+function rankOf(s) {
+  if (s >= 80) return "S 〈モテ頂点〉";
+  if (s >= 70) return "A 〈引く手あまた〉";
+  if (s >= 60) return "B 〈安定の人気者〉";
+  if (s >= 50) return "C 〈平均的〉";
+  if (s >= 40) return "D 〈伸びしろ大〉";
+  return "E 〈内面で勝負〉";
+}
+
+form.addEventListener("submit", e => {
+  e.preventDefault();
+  const picked = FIELDS.map(f => {
+    const idx = Number(document.getElementById(f.id).value);
+    return { f, idx, o: f.options[idx] };
+  });
+  const ctx = { gender: picked.find(p => p.f.id === "gender").o[1] };
+  const key = picked.map(p => p.idx).join(",");
+
+	let total = 0, wsum = 0;
+	const scores = picked.filter(p => weightOf(p.f, ctx.gender) > 0).map(p => {
+	  const w = weightOf(p.f, ctx.gender);
+	  const v = Math.round(p.f.fn ? p.f.fn(p.o[1], ctx) : p.o[1]);
+	  total += v * w; wsum += w;
+	  return { label: p.f.label, v, weight: w };
+	});
+
+  const base = total / wsum;
+  const curved = 100 / (1 + Math.exp(-(base - 55) / 16));
+  const final = Math.round(Math.max(1, Math.min(99, curved + (seeded(key) - 0.5) * 6)));
+
+  document.getElementById("score").textContent = final + " 点";
+  document.getElementById("rank").textContent = "ランク: " + rankOf(final);
+  document.getElementById("bars").innerHTML = scores.map(s =>
+    `<div class="bar"><span>${s.label}</span><div class="track"><div class="fill" style="width:${s.v}%"></div></div><span>${s.v}</span></div>`
+  ).join("");
+
+  const sorted = [...scores].sort((a, b) => (b.v - 55) * b.weight - (a.v - 55) * a.weight);
+  document.getElementById("comment").textContent =
+    `最大の強みは「${sorted[0].label}」、伸ばしどころは「${sorted[sorted.length - 1].label}」です。`;
+  const r = document.getElementById("result");
+  r.style.display = "block";
+  r.scrollIntoView({ behavior: "smooth" });
+});
+</script></html>

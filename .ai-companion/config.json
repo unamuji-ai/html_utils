@@ -10,5 +10,6 @@
     "history.json"
   ],
   "author": "unamuji",
-  "isVisible": true
+  "isVisible": true,
+  "backend": "copilot"
 }
